@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>IoT Anomaly Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f9;
+            color: #172033;
+            margin: 0;
+            padding: 30px;
+        }
+
+        .dashboard {
+            max-width: 1000px;
+            margin: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #dddddd;
+        }
+
+        th {
+            background: #e8edf5;
+        }
+
+        .alert {
+            color: #b91c1c;
+            font-weight: bold;
+        }
+
+        #status {
+            color: #555555;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard">
+        <h1>Industrial IoT Dashboard</h1>
+        <p>Possible anomalies in forecast readings</p>
+        <p id="status">Loading alerts...</p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Time (UTC)</th>
+                    <th>Possible anomaly</th>
+                    <th>Score</th>
+                </tr>
+            </thead>
+            <tbody id="alerts"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const supabaseUrl = 'https://irxjziswxvqrhpxpijfk.supabase.co';
+        const publishableKey = 'sb_publishable_2d7sairGXyoXkoUHz1Nsqg_053kUjGx';
+
+        const messages = {
+            voltage_v: 'Possible unusual voltage',
+            voltage_range_v: 'Possible unusual voltage fluctuation',
+            voltage_change_v: 'Possible unusual voltage change',
+            transfer_bps: 'Possible unusual network speed',
+            transfer_count: 'Possible unusual number of network transfers',
+            errors_per_1000: 'Possible unusual controller error rate'
+        };
+
+        async function loadAlerts() {
+            const status = document.getElementById('status');
+            const table = document.getElementById('alerts');
+
+            try {
+                const response = await fetch(
+                    supabaseUrl + '/rest/v1/forecast_alerts' +
+                    '?select=hour_utc,possible_anomaly,score' +
+                    '&order=hour_utc.desc',
+                    {
+                        headers: {
+                            'apikey': publishableKey
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error('Could not load alerts');
+                }
+
+                const alerts = await response.json();
+                table.replaceChildren();
+
+                for (const alert of alerts) {
+                    const row = document.createElement('tr');
+
+                    const time = document.createElement('td');
+                    time.textContent = alert.hour_utc.replace('T', ' ')
+                        .replace('+00:00', ' UTC');
+
+                    const message = document.createElement('td');
+                    message.className = 'alert';
+                    message.textContent = '🔴 ' + (
+                        messages[alert.possible_anomaly] ||
+                        alert.possible_anomaly
+                    );
+
+                    const score = document.createElement('td');
+                    score.textContent = Number(alert.score).toFixed(2);
+
+                    row.append(time, message, score);
+                    table.appendChild(row);
+                }
+
+                status.textContent = alerts.length + ' possible anomalies';
+            } catch (error) {
+                status.textContent = 'Could not load alerts. Please try again.';
+            }
+        }
+
+        loadAlerts();
+
+        // Check for new alerts every 60 seconds
+        setInterval(loadAlerts, 60000);
+    </script>
+</body>
+</html>
