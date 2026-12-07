@@ -18,6 +18,10 @@
             margin: auto;
         }
 
+        h2 {
+            margin-top: 40px;
+        }
+
         .table-container {
             overflow-x: auto;
             max-height: 500px;
@@ -61,7 +65,7 @@
         <p id="status">Loading data...</p>
 
         <h2>Forecast readings</h2>
-        <p>Scroll through the table to see the forecast hours.</p>
+        <p>Predicted readings for the next forecast period.</p>
 
         <div class="table-container">
             <table>
@@ -80,19 +84,35 @@
             </table>
         </div>
 
-        <h2>Possible anomalies</h2>
-        <p>These are warnings about forecast readings.</p>
+        <h2>Actual reading warnings</h2>
+        <p>Possible anomalies found in real readings from the previous two weeks.</p>
 
         <div class="table-container">
             <table>
                 <thead>
                     <tr>
                         <th>Time (UTC)</th>
-                        <th>Alert</th>
+                        <th>Warning</th>
                         <th>Score</th>
                     </tr>
                 </thead>
-                <tbody id="alert-table"></tbody>
+                <tbody id="actual-alert-table"></tbody>
+            </table>
+        </div>
+
+        <h2>Forecast warnings</h2>
+        <p>Possible anomalies in the predicted readings.</p>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time (UTC)</th>
+                        <th>Warning</th>
+                        <th>Score</th>
+                    </tr>
+                </thead>
+                <tbody id="forecast-alert-table"></tbody>
             </table>
         </div>
     </div>
@@ -105,12 +125,12 @@
             voltage_v: 'Possible unusual voltage',
             voltage_range_v: 'Possible unusual voltage fluctuation',
             voltage_change_v: 'Possible unusual voltage change',
-            transfer_bps: 'Possible unusual network speed',
+            transfer_bps: 'Possible unusual network transfer speed',
             transfer_count: 'Possible unusual number of network transfers',
             errors_per_1000: 'Possible unusual controller error rate'
         };
 
-        // Supabase may return results in pages, so load each page.
+        // Read all rows, including results beyond the first page
         async function getAllRows(tableName, columns) {
             const rows = [];
             const pageSize = 1000;
@@ -124,7 +144,9 @@
                     '&offset=' + offset;
 
                 const response = await fetch(url, {
-                    headers: { 'apikey': publishableKey }
+                    headers: {
+                        'apikey': publishableKey
+                    }
                 });
 
                 if (!response.ok) {
@@ -154,6 +176,7 @@
             if (value === null || value === undefined) {
                 return '—';
             }
+
             return Number(value).toFixed(2);
         }
 
@@ -168,70 +191,83 @@
             row.appendChild(cell);
         }
 
+        function showForecasts(forecasts) {
+            const table = document.getElementById('forecast-table');
+            table.replaceChildren();
+
+            for (const forecast of forecasts) {
+                const row = document.createElement('tr');
+
+                addCell(row, formatTime(forecast.hour_utc));
+                addCell(row, formatNumber(forecast.voltage_v));
+                addCell(row, formatNumber(forecast.voltage_range_v));
+                addCell(row, formatNumber(forecast.voltage_change_v));
+                addCell(row, formatNumber(forecast.transfer_bps));
+                addCell(row, formatNumber(forecast.transfer_count));
+                addCell(row, formatNumber(forecast.errors_per_1000));
+
+                table.appendChild(row);
+            }
+        }
+
+        function showWarnings(alerts, tableId) {
+            const table = document.getElementById(tableId);
+            table.replaceChildren();
+
+            for (const warning of alerts) {
+                const row = document.createElement('tr');
+
+                const message = messages[warning.possible_anomaly] ||
+                    warning.possible_anomaly;
+
+                addCell(row, formatTime(warning.hour_utc));
+                addCell(row, '🔴 ' + message, 'alert');
+                addCell(row, formatNumber(warning.score));
+
+                table.appendChild(row);
+            }
+        }
+
         async function loadDashboard() {
             const status = document.getElementById('status');
 
             try {
-                const [forecasts, alerts] = await Promise.all([
-                    getAllRows(
-                        'forecast_readings',
-                        'id,hour_utc,voltage_v,voltage_range_v,' +
-                        'voltage_change_v,transfer_bps,transfer_count,' +
-                        'errors_per_1000'
-                    ),
-                    getAllRows(
-                        'forecast_alerts',
-                        'id,hour_utc,possible_anomaly,score'
-                    )
-                ]);
+                const [forecasts, actualAlerts, forecastAlerts] =
+                    await Promise.all([
+                        getAllRows(
+                            'forecast_readings',
+                            'id,hour_utc,voltage_v,voltage_range_v,' +
+                            'voltage_change_v,transfer_bps,transfer_count,' +
+                            'errors_per_1000'
+                        ),
+                        getAllRows(
+                            'actual_alerts',
+                            'id,hour_utc,possible_anomaly,score'
+                        ),
+                        getAllRows(
+                            'forecast_alerts',
+                            'id,hour_utc,possible_anomaly,score'
+                        )
+                    ]);
 
-                const forecastTable = document.getElementById('forecast-table');
-                const alertTable = document.getElementById('alert-table');
-
-                forecastTable.replaceChildren();
-                alertTable.replaceChildren();
-
-                for (const forecast of forecasts) {
-                    const row = document.createElement('tr');
-
-                    addCell(row, formatTime(forecast.hour_utc));
-                    addCell(row, formatNumber(forecast.voltage_v));
-                    addCell(row, formatNumber(forecast.voltage_range_v));
-                    addCell(row, formatNumber(forecast.voltage_change_v));
-                    addCell(row, formatNumber(forecast.transfer_bps));
-                    addCell(row, formatNumber(forecast.transfer_count));
-                    addCell(row, formatNumber(forecast.errors_per_1000));
-
-                    forecastTable.appendChild(row);
-                }
-
-                for (const alert of alerts) {
-                    const row = document.createElement('tr');
-
-                    addCell(row, formatTime(alert.hour_utc));
-                    addCell(
-                        row,
-                        '🔴 ' + (messages[alert.possible_anomaly] ||
-                                  alert.possible_anomaly),
-                        'alert'
-                    );
-                    addCell(row, formatNumber(alert.score));
-
-                    alertTable.appendChild(row);
-                }
+                showForecasts(forecasts);
+                showWarnings(actualAlerts, 'actual-alert-table');
+                showWarnings(forecastAlerts, 'forecast-alert-table');
 
                 status.textContent =
-                    forecasts.length + ' forecasts and ' +
-                    alerts.length + ' possible anomalies';
+                    forecasts.length + ' forecast hours, ' +
+                    actualAlerts.length + ' actual warnings, ' +
+                    forecastAlerts.length + ' forecast warnings.';
             } catch (error) {
                 status.textContent =
-                    'Could not load data. Please check the Supabase tables.';
+                    'Could not load the dashboard data. Check the Supabase tables.';
                 console.error(error);
             }
         }
 
         loadDashboard();
-        
+
+        // Refresh from Supabase every 60 seconds
         setInterval(loadDashboard, 60000);
     </script>
 </body>
