@@ -60,7 +60,7 @@
 
 <body>
     <div class="dashboard">
-        <h1>Industrial IoT Dashboard</h1>
+        <h1>Dashboard for detecting anomalies</h1>
         <p>Forecast readings and possible anomalies</p>
         <p id="status">Loading data...</p>
 
@@ -130,7 +130,6 @@
             errors_per_1000: 'Possible unusual controller error rate'
         };
 
-        // Read all rows, including results beyond the first page
         async function getAllRows(tableName, columns) {
             const rows = [];
             const pageSize = 1000;
